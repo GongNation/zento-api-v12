@@ -63,7 +63,7 @@ eval "$(bash scripts/get-token.sh)"
 | ----------------------------------- | ---------------------------------------------------------------- |
 | `scripts/get-token.sh`              | 统一获取/复用会话，并写入 `~/.zentao-v12-session.json`           |
 | `scripts/query-my-assigned-bugs.sh` | 查询“我被指派的 Bug”，支持按项目名过滤                           |
-| `scripts/query-bug-detail.sh`       | 查询单个 Bug 详情，输出 `steps_html` 与渲染后的 `steps_rendered` |
+| `scripts/query-bug-detail.sh`       | 查询单个 Bug 详情，输出 `steps_html`、`steps_rendered`，并自动展示所有“包含文字或图片”的回复记录 |
 
 ## 模块总览
 
@@ -164,7 +164,7 @@ curl -s "$ZENTAO_URL/bug-browse-{productID}-0-all-0-id_desc-0-20-1.json?zentaosi
 - 若返回 `{"status":"success","data":"{\"locate\":\"...user-login...\"}"}`，通常是会话失效或未携带 `zentaosid`。
 - 若跳转 `user-deny-*`，说明账号权限不足（尤其是 `api` 模块权限）。
 - 写操作前默认先确认；用户明确要求直接执行时可跳过确认。
-- 单 Bug 查询需输出 `steps_html` 与 `steps_rendered`；图片默认输出可点击链接。
+- 单 Bug 查询需输出 `steps_html`、`steps_rendered`，以及 `reply_records`（保留包含文字或图片的回复）；若回复涉及指派变更，需显示 `assigned_from -> assigned_to`；每条回复必须展示 `comment_rendered`（即使同时包含图片也不得省略文字）；图片默认输出可点击链接。
 - 如缓存会话异常，可删除 `~/.zentao-v12-session.json` 后重新执行 `get-token.sh`。
 
 ## 完整 API 参考

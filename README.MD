@@ -11,7 +11,7 @@
 - `zentao-openapi.json`：接口 OpenAPI 描述
 - `scripts/get-token.sh`：统一鉴权入口（推荐）
 - `scripts/query-my-assigned-bugs.sh`：查询我被指派的 Bug
-- `scripts/query-bug-detail.sh`：查询单个 Bug（含步骤富文本渲染）
+- `scripts/query-bug-detail.sh`：查询单个 Bug（含步骤富文本渲染 + 自动提取“包含文字或图片”的回复记录）
 
 ## 快速开始
 
@@ -102,6 +102,9 @@ curl -s -X POST "$ZENTAO_URL/bug-resolve-55597.json?zentaosid=$ZENTAO_SESSION_ID
 - 单 Bug 详情至少包含：
   - `steps_html`（原始富文本）
   - `steps_rendered`（渲染后纯文本/链接）
+  - `reply_records`（包含文字或图片的回复记录）
+  - 若回复中包含指派变更，展示 `assigned_from`、`assigned_to`
+  - 每条回复必须展示 `comment_rendered`（即使该条已有图片，也不能省略文字）
 - 图片统一输出可点击链接，避免终端渲染不一致
 
 ## 排障

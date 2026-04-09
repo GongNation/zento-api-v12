@@ -147,15 +147,99 @@ function renderRichText(html) {
   return out;
 }
 
+function extractImageUrls(html) {
+  const s = asStr(html, "");
+  const urls = [];
+  const re = /<img\b[^>]*\bsrc=["']([^"'"]+)["'][^>]*>/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const u = toAbsUrl(m[1]);
+    if (u) urls.push(u);
+  }
+  return [...new Set(urls)];
+}
+
+function hasTextContent(rendered) {
+  const clean = asStr(rendered, "")
+    .replace(/\[查看图片[^\]]*\]\([^)]+\)/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+  return clean.length > 0;
+}
+
+function normalizeActions(actionsField) {
+  if (Array.isArray(actionsField)) return actionsField;
+  if (actionsField && typeof actionsField === "object") return Object.values(actionsField);
+  return [];
+}
+
+function normalizeHistory(historyField) {
+  return Array.isArray(historyField) ? historyField : [];
+}
+
+function extractAssignedTo(actionItem) {
+  const history = normalizeHistory(actionItem.history);
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const h = history[i] || {};
+    if (asStr(h.field, "") === "assignedTo") {
+      return {
+        assigned_to: asStr(h.new, ""),
+        assigned_from: asStr(h.old, ""),
+      };
+    }
+  }
+  const extra = asStr(actionItem.extra, "");
+  if (asStr(actionItem.action, "") === "assigned" && extra) {
+    return {
+      assigned_to: extra,
+      assigned_from: "",
+    };
+  }
+  return {
+    assigned_to: "",
+    assigned_from: "",
+  };
+}
+
 const outer = parseOuter(raw);
 const d = parseDataField(outer.data);
 const bug = d.bug || {};
 const products = d.products || {};
+const actions = normalizeActions(d.actions);
 
 const productId = asStr(bug.product, "");
 const projectName = asStr(products[productId], "") || asStr(bug.projectName, "");
 const bugId = asStr(bug.id, "");
 const stepsHtml = asStr(bug.steps, "");
+const replyRecords = actions
+  .map((a) => {
+    const commentHtml = asStr(a.comment, "").trim();
+    const commentRendered = renderRichText(commentHtml);
+    const images = extractImageUrls(commentHtml);
+    const hasImage = images.length > 0;
+    const hasText = hasTextContent(commentRendered);
+    const assignedMeta = extractAssignedTo(a);
+    return {
+      id: asStr(a.id, ""),
+      date: asStr(a.date, ""),
+      actor: asStr(a.actor, ""),
+      action: asStr(a.action, ""),
+      assigned_to: assignedMeta.assigned_to,
+      assigned_from: assignedMeta.assigned_from,
+      comment_html: commentHtml,
+      comment_rendered: commentRendered,
+      has_text: hasText,
+      has_image: hasImage,
+      images,
+    };
+  })
+  .filter((x) => x.comment_html && (x.has_text || x.has_image))
+  .sort((a, b) => {
+    const d1 = a.date;
+    const d2 = b.date;
+    if (d1 === d2) return Number(a.id || 0) - Number(b.id || 0);
+    return d1.localeCompare(d2);
+  });
 
 const result = {
   bug_id: bugId,
@@ -172,6 +256,7 @@ const result = {
   url: `${baseUrl.replace(/\/$/, "")}/bug-view-${bugId}.html`,
   steps_html: stepsHtml,
   steps_rendered: renderRichText(stepsHtml),
+  reply_records: replyRecords,
 };
 
 if (format === "markdown") {
@@ -187,6 +272,24 @@ if (format === "markdown") {
   lines.push(`- 创建人：${result.opened_by}（${result.opened_at}）`);
   lines.push(`- 步骤原文：${result.steps_html}`);
   lines.push(`- 步骤渲染：${result.steps_rendered || "（无）"}`);
+  lines.push(`- 回复记录（含文字/图片）：${result.reply_records.length} 条`);
+  if (result.reply_records.length > 0) {
+    for (const r of result.reply_records) {
+      lines.push(`  - [${r.date}] ${r.actor} / ${r.action}`);
+      if (r.assigned_to) {
+        if (r.assigned_from) {
+          lines.push(`    - 指派：${r.assigned_from} -> ${r.assigned_to}`);
+        } else {
+          lines.push(`    - 指派给：${r.assigned_to}`);
+        }
+      }
+      lines.push(`    - 内容：${r.comment_rendered || "（无）"}`);
+      lines.push(`    - 图片数：${r.images.length}`);
+      if (r.images.length > 0) {
+        for (const img of r.images) lines.push(`      - ${img}`);
+      }
+    }
+  }
   process.stdout.write(lines.join("\n"));
 } else {
   process.stdout.write(JSON.stringify(result, null, 2));
